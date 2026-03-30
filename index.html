@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>小公主離職集點卡</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --primary-pink: #ffb7c5;
+            --stamp-red: #e63946;
+            --bg-color: #fff9fb;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            font-family: "PingFang TC", "Microsoft JhengHei", sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            margin: 0;
+            color: #555;
+            overflow-x: hidden;
+        }
+
+        h1 {
+            font-size: 1.8rem;
+            color: #ff85a1;
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        /* 響應式容器：手機上自動調整寬度 */
+        .card-container {
+            background: white;
+            padding: 15px;
+            border-radius: 25px;
+            box-shadow: 0 10px 20px rgba(255, 183, 197, 0.2);
+            display: grid;
+            grid-template-columns: repeat(2, 1fr); /* 手機預設 2 欄 */
+            gap: 15px;
+            width: 90%;
+            max-width: 600px;
+            border: 3px dashed var(--primary-pink);
+        }
+
+        @media (min-width: 500px) {
+            .card-container { grid-template-columns: repeat(5, 1fr); } /* 電腦變 5 欄 */
+        }
+
+        .slot {
+            aspect-ratio: 1 / 1;
+            border: 2px solid #f0f0f0;
+            border-radius: 18px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            background: #fff;
+            font-size: 32px;
+            color: rgba(0,0,0,0.05);
+            transition: all 0.2s;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .slot::before { content: "離"; }
+
+        /* 手機觸控時的縮放感 */
+        .slot:active:not(.stamped) { transform: scale(0.9); }
+
+        .slot.stamped {
+            color: var(--stamp-red);
+            border-color: var(--stamp-red);
+            background: #fff5f5;
+            animation: stampIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes stampIn {
+            0% { transform: scale(2); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .slot.stamped::after {
+            content: attr(data-date);
+            position: absolute;
+            bottom: 4px;
+            font-size: 10px;
+            font-weight: bold;
+        }
+
+        /* 彈窗優化 */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .modal {
+            background: white;
+            padding: 25px;
+            border-radius: 20px;
+            width: 85%;
+            max-width: 320px;
+            text-align: center;
+        }
+
+        textarea {
+            width: 100%; height: 80px;
+            border-radius: 12px; border: 1px solid #ddd;
+            padding: 10px; margin: 15px 0; font-size: 16px;
+        }
+
+        button {
+            background: var(--primary-pink); border: none;
+            padding: 12px 30px; border-radius: 25px;
+            color: white; font-weight: bold; font-size: 16px; width: 100%;
+        }
+
+        /* 已蓋章懸浮提示 (手機端長按或點擊可看) */
+        .tooltip {
+            position: absolute; background: #333; color: white;
+            padding: 5px 10px; border-radius: 5px; font-size: 12px;
+            bottom: 110%; left: 50%; transform: translateX(-50%);
+            display: none; white-space: nowrap; z-index: 5;
+        }
+        .slot.stamped:hover .tooltip { display: block; }
+    </style>
+</head>
+<body>
+
+    <h1>😡 我的離職集點卡 😡</h1>
+
+    <div class="card-container" id="grid"></div>
+
+    <div class="modal-overlay" id="modalOverlay">
+        <div class="modal">
+            <h3 id="modalTitle">小公主今天受什麼委屈呢🥺？</h3>
+            <textarea id="reasonInput" placeholder="寫下想離職的一瞬間..."></textarea>
+            <button onclick="confirmStamp()">蓋章發洩！</button>
+        </div>
+    </div>
+
+    <script>
+        const grid = document.getElementById('grid');
+        const modal = document.getElementById('modalOverlay');
+        const reasonInput = document.getElementById('reasonInput');
+        let currentSlotIndex = null;
+        let savedData = JSON.parse(localStorage.getItem('quitStamps_v2') || '{}');
+
+        // 初始化
+        function init() {
+            grid.innerHTML = '';
+            for (let i = 1; i <= 10; i++) {
+                const slot = document.createElement('div');
+                slot.className = 'slot';
+                slot.id = `slot-${i}`;
+                if (savedData[i]) {
+                    applyStampUI(slot, savedData[i].date, savedData[i].reason);
+                } else {
+                    slot.onclick = () => openModal(i);
+                }
+                grid.appendChild(slot);
+            }
+        }
+
+        function openModal(index) {
+            currentSlotIndex = index;
+            modal.style.display = 'flex';
+            reasonInput.focus();
+        }
+
+        function confirmStamp() {
+            const reason = reasonInput.value || "沒原因，就是想走！";
+            const date = new Date().toLocaleDateString('zh-TW').split('/').slice(1).join('/');
+            
+            savedData[currentSlotIndex] = { reason, date };
+            localStorage.setItem('quitStamps_v2', JSON.stringify(savedData));
+
+            const slot = document.getElementById(`slot-${currentSlotIndex}`);
+            applyStampUI(slot, date, reason);
+            
+            modal.style.display = 'none';
+            reasonInput.value = '';
+
+            // 檢查是否集滿 10 點
+            if (Object.keys(savedData).length === 10) {
+                triggerSurprise();
+            }
+        }
+
+        function applyStampUI(el, date, reason) {
+            el.classList.add('stamped');
+            el.setAttribute('data-date', date);
+            el.onclick = null;
+            const tt = document.createElement('span');
+            tt.className = 'tooltip';
+            tt.innerText = reason;
+            el.appendChild(tt);
+        }
+
+        // 終極驚喜特效
+        function triggerSurprise() {
+            // 噴發碎紙片
+            confetti({
+                particleCount: 150,
+                spread: 70,
+                origin: { y: 0.6 },
+                colors: ['#ffb7c5', '#e63946', '#ffd700']
+            });
+
+            setTimeout(() => {
+                alert("🎊 恭喜集滿 10 次委屈！🎊\n小公主能量已達上限，現在可以原地離職了！");
+            }, 500);
+        }
+
+        window.onclick = (e) => { if (e.target == modal) modal.style.display = "none"; }
+        init();
+    </script>
+</body>
+</html>
